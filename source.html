@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오목 소스 코드</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app source">
+  <nav><a href="./">← 오목으로 돌아가기</a></nav>
+  <h1>소스 코드</h1>
+  <p>파일 이름을 누르면 전체 코드를 볼 수 있습니다.</p>
+  <section>
+    <h2>게임 동작</h2>
+    <ol>
+      <li>바둑판은 225칸 배열로 관리합니다. 0은 빈칸, 1은 흑돌, 2는 백돌입니다.</li>
+      <li>돌을 두면 마지막 착수점에서 가로, 세로, 양쪽 대각선의 연속 돌을 셉니다. 5개 이상이면 승리입니다.</li>
+      <li>컴퓨터는 빈칸마다 공격과 방어 점수를 비교합니다. 즉시 이기는 자리를 먼저 고르고, 그다음 상대의 즉시 승리를 막습니다.</li>
+      <li>Web Audio API가 첫 착수 후 짧은 음을 합성합니다. 흑돌과 백돌의 착수음과 승리·패배·무승부 효과음이 각각 다릅니다.</li>
+    </ol>
+  </section>
+  <section aria-label="전체 코드">
+<details><summary><strong>index.html</strong> · 게임 화면과 버튼</summary><pre><code>&lt;!doctype html&gt;
+&lt;html lang=&quot;ko&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;meta name=&quot;theme-color&quot; content=&quot;#181b16&quot;&gt;
+&lt;title&gt;한 수 · 오목&lt;/title&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;style.css&quot;&gt;
+&lt;script defer src=&quot;sound.js&quot;&gt;&lt;/script&gt;
+&lt;script defer src=&quot;game.js&quot;&gt;&lt;/script&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;main class=&quot;app&quot;&gt;
+  &lt;header&gt;
+    &lt;div class=&quot;topbar&quot;&gt;
+      &lt;div class=&quot;brand&quot;&gt;&lt;span aria-hidden=&quot;true&quot;&gt;✦&lt;/span&gt; 한 수&lt;/div&gt;
+      &lt;button id=&quot;sound&quot; type=&quot;button&quot; aria-pressed=&quot;true&quot; aria-label=&quot;효과음&quot;&gt;&lt;span aria-hidden=&quot;true&quot;&gt;🔊 소리 켜짐&lt;/span&gt;&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;h1&gt;오목&lt;/h1&gt;
+    &lt;p&gt;컴퓨터보다 먼저 다섯 돌을 이으세요.&lt;/p&gt;
+  &lt;/header&gt;
+  &lt;section class=&quot;players&quot; aria-label=&quot;대결 상대&quot;&gt;
+    &lt;div class=&quot;player active&quot; id=&quot;human&quot;&gt;&lt;i class=&quot;piece black&quot;&gt;&lt;/i&gt;&lt;div&gt;&lt;strong&gt;나&lt;/strong&gt;&lt;small&gt;흑돌&lt;/small&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;div class=&quot;player&quot; id=&quot;computer&quot;&gt;&lt;i class=&quot;piece white&quot;&gt;&lt;/i&gt;&lt;div&gt;&lt;strong&gt;컴퓨터&lt;/strong&gt;&lt;small&gt;백돌&lt;/small&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;/section&gt;
+  &lt;div class=&quot;status&quot;&gt;&lt;span id=&quot;status&quot; role=&quot;status&quot;&gt;내 차례&lt;/span&gt;&lt;span id=&quot;count&quot;&gt;0수&lt;/span&gt;&lt;/div&gt;
+  &lt;div class=&quot;frame&quot;&gt;&lt;div id=&quot;board&quot; class=&quot;board&quot; role=&quot;group&quot; aria-label=&quot;15줄 오목판&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;actions&quot;&gt;
+    &lt;button id=&quot;undo&quot; disabled&gt;↶ &amp;nbsp; 무르기&lt;/button&gt;
+    &lt;button id=&quot;reset&quot;&gt;↻ &amp;nbsp; 새 게임&lt;/button&gt;
+  &lt;/div&gt;
+  &lt;footer&gt;&lt;a href=&quot;source.html&quot;&gt;소스 코드와 동작 설명&lt;/a&gt;&lt;/footer&gt;
+&lt;/main&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre></details>
+<details><summary><strong>style.css</strong> · 모바일 레이아웃과 오목판 디자인</summary><pre><code>:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #f6f0e3;
+  background: #181b16;
+  --muted: #b8b9a8;
+  --accent: #d7e19d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(ellipse at top, #2a3021, transparent 620px); }
+.app { width: min(100%, 540px); margin: auto; padding: 34px 18px; }
+header { margin-bottom: 24px; }
+.brand { color: var(--accent); font-size: .85rem; font-weight: 750; letter-spacing: .14em; }
+.brand span { margin-right: .3em; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#sound { min-height: 44px; padding: 0 12px; border: 1px solid #454d3d; border-radius: 10px; background: #282e24; color: inherit; cursor: pointer; }
+footer { margin-top: 20px; text-align: center; }
+a { color: var(--accent); }
+.source { width: min(100%, 850px); }
+.source section { margin: 24px 0; }
+.source li { margin: 8px 0; }
+.source summary { cursor: pointer; padding: 10px 0; }
+.source pre { overflow: auto; padding: 14px; background: #242820; border-radius: 10px; font-size: .85rem; }
+.source p { line-height: 1.6; }
+h1 { margin: 7px 0 3px; font-family: Georgia, &#x27;Noto Serif KR&#x27;, serif; font-size: clamp(3rem, 10vw, 4rem); letter-spacing: -.09em; }
+p { margin: 0; color: var(--muted); font-size: .93rem; }
+.players, .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.player { display: flex; gap: 12px; align-items: center; padding: 12px; background: #242820; border: 1px solid #3e4436; border-radius: 12px; }
+.player.active { border-color: #9da96b; background: #313928; }
+.player strong, .player small { display: block; }
+.player small { color: var(--muted); margin-top: 2px; font-size: .73rem; }
+.piece { display: block; border-radius: 50%; width: 25px; aspect-ratio: 1; box-shadow: 0 2px 3px #0006; }
+.black { background: radial-gradient(circle at 35% 27%, #535954, #181b18 56%, #080908); }
+.white { background: radial-gradient(circle at 35% 27%, #fffefa, #eee5d3 52%, #beb09a); }
+.status { display: flex; justify-content: space-between; align-items: center; margin: 16px 1px 9px; color: var(--accent); font-size: .9rem; font-weight: 700; }
+#count { color: var(--muted); font-weight: 500; }
+.frame { padding: 10px; border-radius: 15px; border: 1px solid #e2b67d; background: repeating-linear-gradient(4deg, #82501d0c 0 1px, transparent 1px 5px), linear-gradient(125deg, #efd09c, #cc9455); box-shadow: 0 12px 32px #0005, inset 0 0 15px #804e2d45; }
+.board { position: relative; display: grid; grid-template: repeat(15, 1fr) / repeat(15, 1fr); aspect-ratio: 1; touch-action: manipulation; }
+.board::before { content: &#x27;&#x27;; position: absolute; inset: calc(100% / 30); border: 1px solid #6c462b; background: linear-gradient(to right, #6c462b 1px, transparent 1px), linear-gradient(to bottom, #6c462b 1px, transparent 1px); background-size: calc(100% / 14) calc(100% / 14); pointer-events: none; }
+.cell { position: relative; display: grid; place-items: center; background: transparent; border: 0; padding: 0; border-radius: 50%; min-width: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cell .piece { width: 89%; pointer-events: none; }
+.cell.star:empty::before, .cell.last::after { content: &#x27;&#x27;; position: absolute; width: 19%; aspect-ratio: 1; border-radius: 50%; background: #6c462b; }
+.cell.last::after { background: #e5a647; }
+.cell.win .piece { outline: 2px solid #a13c23; outline-offset: 1px; }
+.cell:focus-visible { outline: 2px solid #63301b; z-index: 1; }
+.actions { margin-top: 17px; }
+.actions button { padding: 11px 5px; min-height: 46px; border: 1px solid #454d3d; border-radius: 10px; background: #282e24; color: inherit; font: inherit; font-weight: 650; cursor: pointer; }
+.actions button:last-child { background: var(--accent); color: #222818; border-color: transparent; }
+.actions button:disabled { opacity: .45; cursor: default; }
+</code></pre></details>
+<details><summary><strong>game.js</strong> · 착수, 승리 판정, 컴퓨터의 수 선택</summary><pre><code>const size = 15;
+const human = 1;
+const computer = 2;
+const directions = [[1, 0], [0, 1], [1, 1], [1, -1]];
+const board = document.querySelector(&#x27;#board&#x27;);
+const status = document.querySelector(&#x27;#status&#x27;);
+const undo = document.querySelector(&#x27;#undo&#x27;);
+const cells = [];
+const moves = [];
+const positions = Array.from({ length: size * size }, () =&gt; 0);
+let winningLine = [];
+let waiting = false;
+let timer;
+let ended = false;
+
+function neighbor(index, dx, dy, distance) {
+  const x = index % size + dx * distance;
+  const y = Math.floor(index / size) + dy * distance;
+  return x &gt;= 0 &amp;&amp; x &lt; size &amp;&amp; y &gt;= 0 &amp;&amp; y &lt; size ? y * size + x : -1;
+}
+
+function lineAt(index, player, dx, dy) {
+  const line = [index];
+  let open = 0;
+  for (const sign of [-1, 1]) {
+    let distance = 1;
+    let next = neighbor(index, dx, dy, sign * distance);
+    while (positions[next] === player) {
+      line.push(next);
+      distance += 1;
+      next = neighbor(index, dx, dy, sign * distance);
+    }
+    open += Number(positions[next] === 0);
+  }
+  return { line, open };
+}
+
+function evaluate(index, player) {
+  const scores = [[0, 0, 0], [0, 2, 6], [0, 12, 45], [0, 95, 550], [0, 1900, 14000]];
+  let score = 0;
+  for (const [dx, dy] of directions) {
+    const { line, open } = lineAt(index, player, dx, dy);
+    if (line.length &gt;= 5) return Infinity;
+    score += scores[line.length][open];
+  }
+  return score;
+}
+
+function chooseMove() {
+  let bestIndex;
+  let bestScore = -Infinity;
+  for (let index = 0; index &lt; positions.length; index += 1) {
+    if (positions[index]) continue;
+    const attack = evaluate(index, computer);
+    if (attack === Infinity) return index;
+    const defense = evaluate(index, human);
+    const distance = Math.abs(index % size - 7) + Math.abs(Math.floor(index / size) - 7);
+    const score = defense === Infinity ? 1000000 - distance : attack * 1.1 + defense - distance * .08;
+    if (score &gt; bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  }
+  return bestIndex;
+}
+
+function render() {
+  const last = moves.at(-1);
+  for (const [index, cell] of cells.entries()) {
+    const player = positions[index];
+    const name = [&#x27;&#x27;, &#x27;흑돌&#x27;, &#x27;백돌&#x27;][player];
+    if (cell.dataset.player !== String(player)) {
+      cell.dataset.player = player;
+      cell.replaceChildren();
+      if (player) {
+        const stone = document.createElement(&#x27;span&#x27;);
+        stone.className = &#x27;piece &#x27; + (player === human ? &#x27;black&#x27; : &#x27;white&#x27;);
+        cell.append(stone);
+      }
+      cell.setAttribute(&#x27;aria-label&#x27;, cell.dataset.coordinate + &#x27; &#x27; + (name || &#x27;빈 교차점&#x27;));
+    }
+    cell.setAttribute(&#x27;aria-disabled&#x27;, String(Boolean(player || waiting || ended)));
+    cell.classList.toggle(&#x27;last&#x27;, index === last);
+    cell.classList.toggle(&#x27;win&#x27;, winningLine.includes(index));
+  }
+  document.querySelector(&#x27;#count&#x27;).textContent = moves.length + &#x27;수&#x27;;
+  document.querySelector(&#x27;#human&#x27;).classList.toggle(&#x27;active&#x27;, !ended &amp;&amp; !waiting);
+  document.querySelector(&#x27;#computer&#x27;).classList.toggle(&#x27;active&#x27;, !ended &amp;&amp; waiting);
+  undo.disabled = !moves.length;
+  status.textContent = winningLine.length
+    ? (positions[last] === human ? &#x27;내가 이겼어요!&#x27; : &#x27;컴퓨터가 이겼어요&#x27;)
+    : ended ? &#x27;무승부&#x27; : waiting ? &#x27;컴퓨터가 생각 중…&#x27; : &#x27;내 차례&#x27;;
+}
+
+function place(index, player) {
+  positions[index] = player;
+  moves.push(index);
+  winningLine = directions.map(([dx, dy]) =&gt; lineAt(index, player, dx, dy).line)
+    .filter(line =&gt; line.length &gt;= 5).flat();
+  ended = winningLine.length &gt; 0 || moves.length === positions.length;
+  const placementSound = player === human ? &#x27;black&#x27; : &#x27;white&#x27;;
+  const resultSound = winningLine.length ? (player === human ? &#x27;win&#x27; : &#x27;lose&#x27;) : &#x27;draw&#x27;;
+  playSound(placementSound, ended ? resultSound : null);
+}
+
+function playHuman(index) {
+  if (waiting || ended || positions[index]) return;
+  unlockSound();
+  place(index, human);
+  if (!ended) {
+    waiting = true;
+    timer = setTimeout(() =&gt; {
+      place(chooseMove(), computer);
+      waiting = false;
+      render();
+    }, 320);
+  }
+  render();
+}
+
+function clearResult() {
+  clearTimeout(timer);
+  waiting = false;
+  ended = false;
+  winningLine = [];
+}
+
+undo.addEventListener(&#x27;click&#x27;, () =&gt; {
+  const last = moves.at(-1);
+  if (positions[last] === computer) positions[moves.pop()] = 0;
+  if (moves.length) positions[moves.pop()] = 0;
+  clearResult();
+  render();
+});
+
+document.querySelector(&#x27;#reset&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+  clearResult();
+  moves.length = 0;
+  positions.fill(0);
+  render();
+});
+
+for (let index = 0; index &lt; positions.length; index += 1) {
+  const x = index % size;
+  const y = Math.floor(index / size);
+  const cell = document.createElement(&#x27;button&#x27;);
+  cell.type = &#x27;button&#x27;;
+  cell.className = &#x27;cell&#x27;;
+  cell.dataset.coordinate = (y + 1) + &#x27;행 &#x27; + (x + 1) + &#x27;열&#x27;;
+  cell.tabIndex = index === 112 ? 0 : -1;
+  cell.classList.toggle(&#x27;star&#x27;, (x === 7 &amp;&amp; y === 7) || ([3, 11].includes(x) &amp;&amp; [3, 11].includes(y)));
+  cell.addEventListener(&#x27;click&#x27;, () =&gt; playHuman(index));
+  cell.addEventListener(&#x27;focus&#x27;, () =&gt; {
+    board.querySelector(&#x27;[tabindex=&quot;0&quot;]&#x27;).tabIndex = -1;
+    cell.tabIndex = 0;
+  });
+  cell.addEventListener(&#x27;keydown&#x27;, event =&gt; {
+    const offsets = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const offset = offsets[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    cells[neighbor(index, ...offset, 1)]?.focus();
+  });
+  cells.push(cell);
+  board.append(cell);
+}
+render();
+</code></pre></details>
+<details><summary><strong>sound.js</strong> · 착수음, 결과음, 소리 설정</summary><pre><code>const soundButton = document.querySelector(&#x27;#sound&#x27;);
+let soundEnabled = true;
+let audioContext;
+let soundVolume;
+
+try {
+  soundEnabled = localStorage.getItem(&#x27;gomoku-sound&#x27;) !== &#x27;off&#x27;;
+} catch {
+  // Sound still works when browser storage is unavailable.
+}
+
+const effects = {
+  black: [[410, 0, .07], [190, .018, .08]],
+  white: [[520, 0, .06], [240, .015, .075]],
+  win: [[523, 0, .14], [659, .11, .14], [784, .22, .26]],
+  lose: [[392, 0, .16], [330, .14, .18], [262, .3, .25]],
+  draw: [[440, 0, .16], [440, .18, .22]]
+};
+
+function unlockSound() {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!soundEnabled || !Audio) return;
+  if (!audioContext) {
+    audioContext = new Audio();
+    soundVolume = audioContext.createGain();
+    soundVolume.connect(audioContext.destination);
+  }
+  if (audioContext.state !== &#x27;running&#x27;) audioContext.resume().catch(() =&gt; {});
+}
+
+function playSound(placement, result) {
+  if (!soundEnabled || !audioContext) return;
+  const start = audioContext.currentTime;
+  const notes = [...effects[placement]];
+  if (result) {
+    notes.push(...effects[result].map(([pitch, offset, duration]) =&gt; [pitch, offset + .16, duration]));
+  }
+  for (const [pitch, offset, duration] of notes) {
+    const oscillator = audioContext.createOscillator();
+    const envelope = audioContext.createGain();
+    const time = start + offset;
+    oscillator.type = &#x27;triangle&#x27;;
+    oscillator.frequency.value = pitch;
+    envelope.gain.setValueAtTime(.001, time);
+    envelope.gain.exponentialRampToValueAtTime(.14, time + .008);
+    envelope.gain.exponentialRampToValueAtTime(.001, time + duration);
+    oscillator.connect(envelope).connect(soundVolume);
+    oscillator.start(time);
+    oscillator.stop(time + duration);
+  }
+}
+
+function renderSoundButton() {
+  soundButton.setAttribute(&#x27;aria-pressed&#x27;, String(soundEnabled));
+  soundButton.firstElementChild.textContent = soundEnabled ? &#x27;🔊 소리 켜짐&#x27; : &#x27;🔇 소리 꺼짐&#x27;;
+}
+
+soundButton.addEventListener(&#x27;click&#x27;, () =&gt; {
+  soundEnabled = !soundEnabled;
+  try {
+    localStorage.setItem(&#x27;gomoku-sound&#x27;, soundEnabled ? &#x27;on&#x27; : &#x27;off&#x27;);
+  } catch {
+    // Keep the current setting for this page even without storage.
+  }
+  if (soundVolume) soundVolume.gain.value = Number(soundEnabled);
+  unlockSound();
+  renderSoundButton();
+});
+
+renderSoundButton();
+</code></pre></details>
+  </section>
+  <p><a href="gomoku-source.zip" download>전체 소스 ZIP 다운로드</a></p>
+  <p>압축을 풀고 브라우저에서 index.html을 열면 실행됩니다.</p>
+</main>
+</body>
+</html>
